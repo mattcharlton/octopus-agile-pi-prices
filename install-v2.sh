@@ -5,11 +5,12 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: bash install-v2.sh --tariff AGILE-... --region M [--auto-updates] [--spi-no-cs]
+Usage: bash install-v2.sh --tariff AGILE-... --region M [--auto-updates] [--spi-no-cs] [--resume]
 
 Run as your normal Raspberry Pi user (not root) from a cloned repository.
 --auto-updates enables unattended package updates for the installed OS release.
 --spi-no-cs releases GPIO8 for Inky on dedicated SPI displays (requires reboot).
+--resume repairs interrupted package setup, backs up and rebuilds this installation.
 No automatic reboots, major OS upgrades, or project source-code updates.
 HELP
 }
@@ -18,12 +19,14 @@ tariff=""
 region=""
 auto_updates=0
 spi_no_cs=0
+resume=0
 while (( $# )); do
     case "$1" in
         --tariff) [[ $# -ge 2 ]] || { usage; exit 2; }; tariff="$2"; shift 2 ;;
         --region) [[ $# -ge 2 ]] || { usage; exit 2; }; region="$2"; shift 2 ;;
         --auto-updates) auto_updates=1; shift ;;
         --spi-no-cs) spi_no_cs=1; shift ;;
+        --resume|--force) resume=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -57,9 +60,41 @@ if command -v crontab >/dev/null && crontab -l 2>/dev/null | grep -E '^[[:space:
     echo "Existing display cron jobs detected. Back them up and disable them first." >&2
     exit 1
 fi
-if sudo test -e /etc/systemd/system/agile-inky.service || sudo test -e /etc/agile-inky.env; then
-    echo "An Agile Inky systemd installation already exists; edit its configuration manually." >&2
-    exit 1
+if sudo test -e /etc/systemd/system/agile-inky.service || sudo test -e /etc/agile-inky.env || sudo test -e /etc/systemd/system/agile-inky.timer; then
+    if (( ! resume )); then
+        echo "An Agile Inky systemd installation already exists; use --resume to repair it." >&2
+        exit 1
+    fi
+fi
+
+# Install configuration atomically so a disconnected session cannot truncate it.
+write_config() {
+    local target="$1" temp
+    temp="$(sudo mktemp "${target}.tmp.XXXXXXXX")"
+    if ! sudo tee "$temp" >/dev/null; then
+        sudo rm -f -- "$temp"
+        return 1
+    fi
+    sudo chmod 0644 "$temp"
+    sudo mv -f -- "$temp" "$target"
+}
+
+if (( resume )); then
+    backup_dir="$(sudo mktemp -d /var/backups/agile-inky-resume.XXXXXXXX)"
+    for file in /etc/agile-inky.env /etc/systemd/system/agile-inky.service \
+        /etc/systemd/system/agile-inky.timer /etc/apt/apt.conf.d/52agile-inky-unattended \
+        /etc/apt/apt.conf.d/52agile-inky-periodic; do
+        if sudo test -e "$file"; then sudo cp -p -- "$file" "$backup_dir/"; fi
+    done
+    echo "Recovery configuration backup: $backup_dir"
+    for unit in agile-inky.timer agile-inky.service; do
+        if [[ "$(systemctl show "$unit" --property=LoadState --value)" != "not-found" ]]; then
+            sudo systemctl stop "$unit"
+        fi
+    done
+    echo "Finishing interrupted package transactions..."
+    sudo dpkg --configure -a
+    sudo apt-get -f install -y
 fi
 
 echo "Installing dependencies for $user ($codename)..."
@@ -67,6 +102,11 @@ sudo apt-get update
 sudo apt-get install -y ca-certificates python3-venv python3-pil python3-numpy \
     python3-spidev python3-dev build-essential raspi-config
 mkdir -p "$(dirname "$venv")"
+if (( resume )) && [[ -e "$venv" ]]; then
+    venv_backup="$venv.resume-$(date +%Y%m%d-%H%M%S)"
+    mv -- "$venv" "$venv_backup"
+    echo "Previous Python environment preserved at $venv_backup"
+fi
 python3 -m venv --system-site-packages "$venv"
 "$venv/bin/python3" -m pip install --prefer-binary inky font-fredoka-one
 "$venv/bin/python3" -c 'import inky, PIL, font_fredoka_one'
@@ -93,12 +133,12 @@ for group in spi i2c gpio; do
     if getent group "$group" >/dev/null; then sudo usermod -aG "$group" "$user"; fi
 done
 
-sudo tee /etc/agile-inky.env >/dev/null <<CONFIG
+write_config /etc/agile-inky.env <<CONFIG
 AGILE_TARIFF=$tariff
 AGILE_REGION=$region
 CONFIG
 
-sudo tee /etc/systemd/system/agile-inky.service >/dev/null <<UNIT
+write_config /etc/systemd/system/agile-inky.service <<UNIT
 [Unit]
 Description=Refresh Agile Inky e-paper price display
 Wants=network-online.target
@@ -113,7 +153,7 @@ ExecStart=$venv/bin/python3 $repo/agile_inky_v2.py --tariff \${AGILE_TARIFF} --r
 TimeoutStartSec=120
 UNIT
 
-sudo tee /etc/systemd/system/agile-inky.timer >/dev/null <<'UNIT'
+write_config /etc/systemd/system/agile-inky.timer <<'UNIT'
 [Unit]
 Description=Refresh Agile Inky at boot and every half hour
 
@@ -135,12 +175,13 @@ sudo systemctl enable agile-inky.timer
 
 if (( auto_updates )); then
     sudo apt-get install -y unattended-upgrades
-    sudo tee /etc/apt/apt.conf.d/52agile-inky-unattended >/dev/null <<APT
+    write_config /etc/apt/apt.conf.d/52agile-inky-unattended <<APT
 // Restrict this display to official repositories for the installed codename.
 #clear Unattended-Upgrade::Allowed-Origins;
 #clear Unattended-Upgrade::Origins-Pattern;
 Unattended-Upgrade::Origins-Pattern {
     "site=raspbian.raspberrypi.com,codename=$codename";
+    "origin=Raspbian,codename=$codename";
     "site=archive.raspberrypi.com,codename=$codename";
     "origin=Debian,codename=$codename";
     "origin=Debian,codename=$codename-security";
@@ -148,7 +189,7 @@ Unattended-Upgrade::Origins-Pattern {
 };
 Unattended-Upgrade::Automatic-Reboot "false";
 APT
-    sudo tee /etc/apt/apt.conf.d/52agile-inky-periodic >/dev/null <<'APT'
+    write_config /etc/apt/apt.conf.d/52agile-inky-periodic <<'APT'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";

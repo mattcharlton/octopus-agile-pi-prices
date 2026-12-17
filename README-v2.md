@@ -65,7 +65,7 @@ sudo reboot
 
 **Substitute your own tariff and region.** The installer creates a dedicated virtual environment, enables I²C/SPI, runs a software preview, configures an unprivileged display service, and enables a timer for boot and every half hour plus 16:05. The optional `--auto-updates` flag configures unattended APT updates from the installed Bookworm/Trixie release and disables automatic rebooting. Verify allowed repos with `sudo unattended-upgrade --dry-run --debug`; omit the flag if you prefer manual OS maintenance. It does not upgrade to a new OS release, adopt a different timezone, auto-pull code, or configure MQTT.
 
-The installer is new and has passed syntax and software checks; full fresh-Pi hardware validation is pending. It does not modify existing V2 systemd installations and refuses to proceed if common legacy display cron jobs are detected.
+The installer is new and has passed syntax and software checks; full fresh-Pi hardware validation is pending. It refuses to modify existing V2 systemd installations unless explicitly asked to recover them with `--resume`, and refuses to proceed if common legacy display cron jobs are detected.
 
 After reboot:
 
@@ -76,6 +76,18 @@ journalctl -u agile-inky.service -n 30 --no-pager
 ```
 
 Edit the tariff and region in `/etc/agile-inky.env` and start the service again if needed. Ensure the Pi has the correct clock and timezone (16:05 follows the Pi's local time). The cache lives beside the script. If the Inky driver reports that GPIO8 is claimed by SPI chip select, follow [Pimoroni's manual setup notes](https://github.com/pimoroni/inky#install-stable-library-from-pypi-and-configure-manually) regarding the `spi0-0cs` overlay. For dedicated Inky displays, the recommended installer command includes `--spi-no-cs`, which backs up the boot configuration and adds the overlay if needed. Omit this option on systems with other SPI hardware that relies on kernel chip select.
+
+### Recovering an interrupted installation
+
+If SSH disconnects during installation, reconnect and run the same command with `--resume`:
+
+```sh
+cd ~/octopus-agile-pi-prices
+git pull --ff-only
+bash install-v2.sh --tariff AGILE-24-10-01 --region M --auto-updates --spi-no-cs --resume
+```
+
+Recovery backs up existing configuration under `/var/backups`, stops the renderer during the rebuild, repairs incomplete APT package transactions, preserves the previous dedicated virtual environment, creates a fresh one and regenerates the selected configuration. It retains the project source and rate cache. Allow enough disk space for the old and new environments; after verifying the recovery you can remove the obsolete environment backup. On a slow Pi, run from a local console or a persistent terminal session such as tmux if available. Do not run concurrent installers.
 
 ## Migrating an existing display
 
