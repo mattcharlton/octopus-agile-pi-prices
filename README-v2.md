@@ -50,6 +50,33 @@ Check your exact Agile product code and regional suffix against your Octopus acc
 
 No account API key is needed for these public unit rates. The display does not fetch private consumption, standing charges or account data.
 
+## Automated installation on a fresh Pi
+
+Flash Raspberry Pi OS Lite (Bookworm is the hardware-tested baseline; Trixie is accepted by the installer but has not yet been hardware tested). Set a unique hostname, Wi-Fi, username and SSH authentication in Raspberry Pi Imager. Boot the Pi and SSH in as that user, not root.
+
+```sh
+sudo apt-get update
+sudo apt-get install -y git
+git clone https://github.com/mattcharlton/octopus-agile-pi-prices.git
+cd octopus-agile-pi-prices
+bash install-v2.sh --tariff AGILE-24-10-01 --region M --auto-updates
+sudo reboot
+```
+
+**Substitute your own tariff and region.** The installer creates a dedicated virtual environment, enables I²C/SPI, runs a software preview, configures an unprivileged display service, and enables a timer for boot and every half hour plus 16:05. The optional `--auto-updates` flag configures unattended APT updates from the installed Bookworm/Trixie release and disables automatic rebooting. Verify allowed repos with `sudo unattended-upgrade --dry-run --debug`; omit the flag if you prefer manual OS maintenance. It does not upgrade to a new OS release, adopt a different timezone, auto-pull code, or configure MQTT.
+
+The installer is new and has passed syntax and software checks; full fresh-Pi hardware validation is pending. It does not modify existing V2 systemd installations and refuses to proceed if common legacy display cron jobs are detected.
+
+After reboot:
+
+```sh
+systemctl list-timers agile-inky.timer
+sudo systemctl start agile-inky.service
+journalctl -u agile-inky.service -n 30 --no-pager
+```
+
+Edit the tariff and region in `/etc/agile-inky.env` and start the service again if needed. Ensure the Pi has the correct clock and timezone (16:05 follows the Pi's local time). The cache lives beside the script. If the Inky driver reports that GPIO8 is claimed by SPI chip select, follow [Pimoroni's manual setup notes](https://github.com/pimoroni/inky#install-stable-library-from-pypi-and-configure-manually) regarding the `spi0-0cs` overlay. This is not set automatically because other SPI devices may rely on chip select.
+
 ## Migrating an existing display
 
 Back up your existing installation and cron configuration first. You can copy just `agile_inky_v2.py` into the existing project folder and test it manually. No database migration is needed; the old SQLite database and scripts may remain untouched.

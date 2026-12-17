@@ -15,7 +15,7 @@ A little Raspberry Pi and Pimoroni Inky pHAT display that tells you what electri
 ## Get started
 
 - [Download the latest release](https://github.com/mattcharlton/octopus-agile-pi-prices/releases/latest)
-- [Installation, migration and troubleshooting guide](README-v2.md)
+- [Installation, migration and troubleshooting guide](README-v2.md) (includes the new fresh-Pi Bash installer)
 - [The story behind V2](https://mattcharlton.co.uk/posts/agile-inky-v2/)
 - [Legacy Inky and Display-o-Tron instructions](README-legacy.md)
 
