@@ -27,6 +27,12 @@ Tested on a Raspberry Pi Zero 2 W with Raspberry Pi OS Bookworm and a monochrome
 | --- | --- |
 | ![Original graph rendering incorrectly](docs/inky-before.jpg) | ![Updated display with the rolling forecast](docs/inky-v2-kitchen.jpg) |
 
+## Thinking of joining Octopus Energy?
+
+If this project has been useful and you're considering switching to Octopus Energy, you can [use my referral link](https://share.octopus.energy/storm-cobra-749).
+
+This is my personal referral link; I may receive a referral reward if you sign up through it, subject to Octopus Energy's current referral terms. There's no obligation to use it, and the project is free to use.
+
 ## Credits and licence
 
 This fork is maintained by Matt Charlton. It builds on the original [octopus-agile-pi-prices project by pufferfish-tech](https://github.com/pufferfish-tech/octopus-agile-pi-prices) and its contributors. The original renderers remain in the repository and the Apache-2.0 licence is unchanged.
