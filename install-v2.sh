@@ -5,10 +5,11 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: bash install-v2.sh --tariff AGILE-... --region M [--auto-updates]
+Usage: bash install-v2.sh --tariff AGILE-... --region M [--auto-updates] [--spi-no-cs]
 
 Run as your normal Raspberry Pi user (not root) from a cloned repository.
 --auto-updates enables unattended package updates for the installed OS release.
+--spi-no-cs releases GPIO8 for Inky on dedicated SPI displays (requires reboot).
 No automatic reboots, major OS upgrades, or project source-code updates.
 HELP
 }
@@ -16,11 +17,13 @@ HELP
 tariff=""
 region=""
 auto_updates=0
+spi_no_cs=0
 while (( $# )); do
     case "$1" in
         --tariff) [[ $# -ge 2 ]] || { usage; exit 2; }; tariff="$2"; shift 2 ;;
         --region) [[ $# -ge 2 ]] || { usage; exit 2; }; region="$2"; shift 2 ;;
         --auto-updates) auto_updates=1; shift ;;
+        --spi-no-cs) spi_no_cs=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -70,6 +73,22 @@ python3 -m venv --system-site-packages "$venv"
 "$venv/bin/python3" "$repo/agile_inky_v2.py" --demo high --preview /tmp/agile-inky-install-preview.png
 sudo raspi-config nonint do_i2c 0
 sudo raspi-config nonint do_spi 0
+if (( spi_no_cs )); then
+    boot_config=/boot/firmware/config.txt
+    sudo test -f "$boot_config" || { echo "Missing $boot_config" >&2; exit 1; }
+    # Only skip if the overlay is already in an unconditional config section.
+    if ! sudo awk '
+        BEGIN { all=1; found=0 }
+        /^[[:space:]]*\[/ { all=($0 ~ /^[[:space:]]*\[all\][[:space:]]*$/) }
+        all && /^[[:space:]]*dtoverlay=spi0-0cs[[:space:]]*(#.*)?$/ { found=1 }
+        END { exit !found }
+    ' "$boot_config"; then
+        backup="$boot_config.agile-inky-$(date +%Y%m%d-%H%M%S).bak"
+        sudo cp -p -- "$boot_config" "$backup"
+        printf '\n[all]\n# Allow Inky to control its own SPI chip select.\ndtoverlay=spi0-0cs\n' | sudo tee -a "$boot_config" >/dev/null
+        echo "SPI chip-select overlay added; backup: $backup"
+    fi
+fi
 for group in spi i2c gpio; do
     if getent group "$group" >/dev/null; then sudo usermod -aG "$group" "$user"; fi
 done

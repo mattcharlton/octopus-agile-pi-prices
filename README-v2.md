@@ -59,7 +59,7 @@ sudo apt-get update
 sudo apt-get install -y git
 git clone https://github.com/mattcharlton/octopus-agile-pi-prices.git
 cd octopus-agile-pi-prices
-bash install-v2.sh --tariff AGILE-24-10-01 --region M --auto-updates
+bash install-v2.sh --tariff AGILE-24-10-01 --region M --auto-updates --spi-no-cs
 sudo reboot
 ```
 
@@ -75,7 +75,7 @@ sudo systemctl start agile-inky.service
 journalctl -u agile-inky.service -n 30 --no-pager
 ```
 
-Edit the tariff and region in `/etc/agile-inky.env` and start the service again if needed. Ensure the Pi has the correct clock and timezone (16:05 follows the Pi's local time). The cache lives beside the script. If the Inky driver reports that GPIO8 is claimed by SPI chip select, follow [Pimoroni's manual setup notes](https://github.com/pimoroni/inky#install-stable-library-from-pypi-and-configure-manually) regarding the `spi0-0cs` overlay. This is not set automatically because other SPI devices may rely on chip select.
+Edit the tariff and region in `/etc/agile-inky.env` and start the service again if needed. Ensure the Pi has the correct clock and timezone (16:05 follows the Pi's local time). The cache lives beside the script. If the Inky driver reports that GPIO8 is claimed by SPI chip select, follow [Pimoroni's manual setup notes](https://github.com/pimoroni/inky#install-stable-library-from-pypi-and-configure-manually) regarding the `spi0-0cs` overlay. For dedicated Inky displays, the recommended installer command includes `--spi-no-cs`, which backs up the boot configuration and adds the overlay if needed. Omit this option on systems with other SPI hardware that relies on kernel chip select.
 
 ## Migrating an existing display
 
