@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+agile-v2-cache.json
+agile-v2-cache.json.lock
+agileprices.sqlite
+*.log
